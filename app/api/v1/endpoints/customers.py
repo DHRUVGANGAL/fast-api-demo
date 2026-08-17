@@ -7,8 +7,12 @@ from app.auth.deps import get_current_user
 from app.models.user import User
 from app.schemas.customer import CustomerCreateRequest, CustomerListResponse, CustomerResponse
 from app.services import customer_service
+from app.services.cache_service import cache_service
 
 router = APIRouter(prefix="/customers", tags=["Customers"])
+
+CACHE_KEY_ALL_CUSTOMERS = "customers:all"
+
 
 @router.post(
     "",
@@ -29,12 +33,16 @@ async def create_customer(
         created_by_id=current_user.id,
     )
 
-    all_customers = await customer_service.get_all_customers(db)
+    await cache_service.invalidate_customers()
 
-    return CustomerListResponse(
+    all_customers = await customer_service.get_all_customers(db)
+    response_data = CustomerListResponse(
         total=len(all_customers),
         customers=[CustomerResponse.model_validate(c) for c in all_customers],
     )
+    await cache_service.set(CACHE_KEY_ALL_CUSTOMERS, response_data.model_dump(mode="json"))
+    return response_data
+
 
 @router.get(
     "",
@@ -46,11 +54,19 @@ async def list_customers(
     db: DBSession,
     current_user: User = Depends(get_current_user),
 ) -> CustomerListResponse:
+    cached_data = await cache_service.get(CACHE_KEY_ALL_CUSTOMERS)
+    if cached_data is not None:
+        return CustomerListResponse.model_validate(cached_data)
+
     all_customers = await customer_service.get_all_customers(db)
-    return CustomerListResponse(
+    response_data = CustomerListResponse(
         total=len(all_customers),
         customers=[CustomerResponse.model_validate(c) for c in all_customers],
     )
+
+    await cache_service.set(CACHE_KEY_ALL_CUSTOMERS, response_data.model_dump(mode="json"))
+    return response_data
+
 
 @router.delete(
     "/{customer_id}",
@@ -63,3 +79,4 @@ async def delete_customer(
     current_user: User = Depends(get_current_user),
 ) -> None:
     await customer_service.delete_customer(db, customer_id)
+    await cache_service.invalidate_customers()

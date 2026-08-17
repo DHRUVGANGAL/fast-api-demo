@@ -20,6 +20,12 @@ class Settings(BaseSettings):
     DATABASE_URL: str = Field(..., description="Async SQLAlchemy database URL")
     DB_ECHO_SQL: bool = False
 
+    VALKEY_HOST: str = "localhost"
+    VALKEY_PORT: int = 6379
+    VALKEY_URL: str = "redis://localhost:6379/0"
+    CACHE_DEFAULT_TTL: int = 300
+
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

@@ -16,6 +16,7 @@ from app.core.exceptions import (
 )
 from app.core.logging import configure_logging, get_logger
 from app.db.init_db import close_db, init_db
+from app.services.cache_service import cache_service
 
 logger = get_logger(__name__)
 
@@ -26,13 +27,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     configure_logging(debug=settings.DEBUG)
     logger.info("Starting %s v%s …", settings.PROJECT_NAME, settings.VERSION)
     await init_db()
+    await cache_service.connect()
     logger.info("Application ready.")
 
     yield
 
     logger.info("Shutting down…")
+    await cache_service.disconnect()
     await close_db()
     logger.info("Goodbye.")
+
 
 
 

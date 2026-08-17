@@ -7,8 +7,11 @@ from app.auth.deps import get_current_user
 from app.models.user import User
 from app.schemas.product import ProductCreateRequest, ProductListResponse, ProductResponse
 from app.services import product_service
+from app.services.cache_service import cache_service
 
 router = APIRouter(prefix="/products", tags=["Products"])
+
+CACHE_KEY_ALL_PRODUCTS = "products:all"
 
 
 @router.post(
@@ -31,12 +34,15 @@ async def create_product(
         image=payload.image,
     )
 
-    all_products = await product_service.get_all_products(db)
+    await cache_service.invalidate_products()
 
-    return ProductListResponse(
+    all_products = await product_service.get_all_products(db)
+    response_data = ProductListResponse(
         total=len(all_products),
         products=[ProductResponse.model_validate(p) for p in all_products],
     )
+    await cache_service.set(CACHE_KEY_ALL_PRODUCTS, response_data.model_dump(mode="json"))
+    return response_data
 
 
 @router.get(
@@ -49,12 +55,18 @@ async def list_products(
     db: DBSession,
     current_user: User = Depends(get_current_user),
 ) -> ProductListResponse:
+    cached_data = await cache_service.get(CACHE_KEY_ALL_PRODUCTS)
+    if cached_data is not None:
+        return ProductListResponse.model_validate(cached_data)
+
     all_products = await product_service.get_all_products(db)
-    return ProductListResponse(
+    response_data = ProductListResponse(
         total=len(all_products),
         products=[ProductResponse.model_validate(p) for p in all_products],
     )
 
+    await cache_service.set(CACHE_KEY_ALL_PRODUCTS, response_data.model_dump(mode="json"))
+    return response_data
 
 
 @router.delete(
@@ -68,4 +80,4 @@ async def delete_product(
     current_user: User = Depends(get_current_user),
 ) -> None:
     await product_service.delete_product(db, product_id)
-
+    await cache_service.invalidate_products()
