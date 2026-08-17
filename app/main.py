@@ -1,19 +1,23 @@
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from slowapi.errors import RateLimitExceeded
 
 from app.api.v1.router import router as api_v1_router
 from app.config.settings import settings
 from app.core.exceptions import (
     AppException,
     app_exception_handler,
+    rate_limit_exceeded_handler,
     unhandled_exception_handler,
     validation_exception_handler,
 )
+from app.core.limiter import limiter
+
 from app.core.logging import configure_logging, get_logger
 from app.db.init_db import close_db, init_db
 from app.services.cache_service import cache_service
@@ -38,9 +42,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger.info("Goodbye.")
 
 
-
-
-
 def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.PROJECT_NAME,
@@ -52,6 +53,20 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    app.state.limiter = limiter
+
+    @app.middleware("http")
+    async def cache_request_body_middleware(request: Request, call_next):
+        body = await request.body()
+
+        async def receive():
+            return {"type": "http.request", "body": body}
+
+        req = Request(request.scope, receive=receive)
+        req.state.body = body
+        return await call_next(req)
+
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
@@ -60,6 +75,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
     app.add_exception_handler(AppException, app_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)
@@ -80,5 +96,6 @@ def create_app() -> FastAPI:
         return JSONResponse(content={"status": "ok"})
 
     return app
+
 
 app: FastAPI = create_app()

@@ -3,6 +3,8 @@ from typing import Any, Dict, Optional
 from fastapi import Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from slowapi.errors import RateLimitExceeded
+
 
 
 
@@ -113,3 +115,18 @@ async def unhandled_exception_handler(
         error_code="INTERNAL_ERROR",
         message="An internal server error occurred. Please try again later.",
     )
+
+
+async def rate_limit_exceeded_handler(
+    request: Request, exc: RateLimitExceeded
+) -> JSONResponse:
+    retry_after = getattr(exc, "retry_after", 60)
+    response = _error_envelope(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        error_code="RATE_LIMIT_EXCEEDED",
+        message=f"Rate limit exceeded: {exc.detail}",
+        details={"retry_after": retry_after},
+    )
+    response.headers["Retry-After"] = str(retry_after)
+    return response
+

@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     VALKEY_URL: str = "redis://localhost:6379/0"
     CACHE_DEFAULT_TTL: int = 300
 
+    RATE_LIMIT_LOGIN: str = "5/minute"
+    RATE_LIMIT_DEFAULT: str = "60/minute"
+
+
 
     model_config = SettingsConfigDict(
         env_file=".env",

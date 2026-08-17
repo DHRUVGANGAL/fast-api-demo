@@ -1,9 +1,11 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 
 from app.api.deps import DBSession
 from app.auth.deps import get_current_user
+from app.config.settings import settings
+from app.core.limiter import limiter
 from app.models.user import User
 from app.schemas.customer import CustomerCreateRequest, CustomerListResponse, CustomerResponse
 from app.services import customer_service
@@ -50,7 +52,9 @@ async def create_customer(
     status_code=status.HTTP_200_OK,
     summary="List all customers (auth required)",
 )
+@limiter.limit(settings.RATE_LIMIT_DEFAULT)
 async def list_customers(
+    request: Request,
     db: DBSession,
     current_user: User = Depends(get_current_user),
 ) -> CustomerListResponse:
