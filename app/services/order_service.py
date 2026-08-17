@@ -124,6 +124,7 @@ async def update_order(
     if items is not None:
         for existing in list(order.items):
             await db.delete(existing)
+        order.items.clear()
         await db.flush()
 
         for item in items:
@@ -136,6 +137,8 @@ async def update_order(
             db.add(order_item)
 
     await db.flush()
+    db.expire(order, ["items"])
+
     return await _get_order_or_404(db, order_id)
 
 
