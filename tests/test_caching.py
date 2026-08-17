@@ -41,15 +41,15 @@ async def test_product_caching_and_invalidation(
         assert cached_val is not None
         assert cached_val["total"] == initial_total
 
-    payload = {
+    form_data = {
         "name": "Cached Keyboard",
         "description": "Mechanical keyboard",
-        "price": 149.99,
-        "stock": 15,
-        "image": None,
+        "price": "149.99",
+        "stock": "15",
     }
-    create_res = await client.post("/api/v1/products", json=payload, headers=auth_headers)
+    create_res = await client.post("/api/v1/products", data=form_data, headers=auth_headers)
     assert create_res.status_code == 201
+
     created_total = create_res.json()["total"]
     assert created_total == initial_total + 1
 

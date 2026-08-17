@@ -1,15 +1,19 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request, status
+from decimal import Decimal
+from typing import Optional
+
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, status
 
 from app.api.deps import DBSession
 from app.auth.deps import get_current_user
 from app.config.settings import settings
 from app.core.limiter import limiter
 from app.models.user import User
-from app.schemas.product import ProductCreateRequest, ProductListResponse, ProductResponse
+from app.schemas.product import ProductListResponse, ProductResponse
 from app.services import product_service
 from app.services.cache_service import cache_service
+from app.services.cloudinary_service import upload_image
 
 router = APIRouter(prefix="/products", tags=["Products"])
 
@@ -20,20 +24,33 @@ CACHE_KEY_ALL_PRODUCTS = "products:all"
     "",
     response_model=ProductListResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Create a product (auth required)",
+    summary="Create a product  (auth required)",
 )
 async def create_product(
-    payload: ProductCreateRequest,
     db: DBSession,
+    name: str = Form(..., min_length=1, max_length=255),
+    description: str = Form("", max_length=5000),
+    price: Decimal = Form(...),
+    stock: int = Form(0, ge=0),
+    image: Optional[UploadFile] = File(None),
     current_user: User = Depends(get_current_user),
 ) -> ProductListResponse:
+    image_url: Optional[str] = None
+    image_public_id: Optional[str] = None
+
+    if image is not None and image.filename:
+        upload_result = await upload_image(image, folder="products")
+        image_url = upload_result.get("secure_url")
+        image_public_id = upload_result.get("public_id")
+
     await product_service.create_product(
         db,
-        name=payload.name,
-        description=payload.description,
-        price=payload.price,
-        stock=payload.stock,
-        image=payload.image,
+        name=name,
+        description=description,
+        price=price,
+        stock=stock,
+        image=image_url,
+        image_public_id=image_public_id,
     )
 
     await cache_service.invalidate_products()

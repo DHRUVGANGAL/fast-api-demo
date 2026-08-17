@@ -20,7 +20,9 @@ class ProductResponse(BaseModel):
     description: str
     price: Decimal
     stock: int
-    image: Optional[str]
+    image: Optional[str] = None
+    image_public_id: Optional[str] = None
+
     created_at: datetime
     updated_at: datetime
 

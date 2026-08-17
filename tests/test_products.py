@@ -1,5 +1,6 @@
-import pytest
 from decimal import Decimal
+from unittest.mock import patch
+import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,19 +15,36 @@ async def test_list_products_unauthorized(client: AsyncClient) -> None:
 
 
 @pytest.mark.asyncio
-async def test_create_and_list_products(client: AsyncClient, auth_headers: dict[str, str]) -> None:
-    payload = {
+async def test_create_and_list_products_with_image_upload(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    mock_upload_response = {
+        "public_id": "products/laptop_123",
+        "secure_url": "https://res.cloudinary.com/demo/image/upload/laptop.png",
+        "format": "png",
+    }
+
+    form_data = {
         "name": "Test Laptop",
         "description": "Powerful laptop",
-        "price": 999.99,
-        "stock": 10,
-        "image": "https://example.com/image.png",
+        "price": "999.99",
+        "stock": "10",
     }
-    create_res = await client.post("/api/v1/products", json=payload, headers=auth_headers)
-    assert create_res.status_code == 201
-    data = create_res.json()
-    assert data["total"] == 1
-    assert data["products"][0]["name"] == "Test Laptop"
+    files = {
+        "image": ("laptop.png", b"dummy image content", "image/png"),
+    }
+
+    with patch("cloudinary.uploader.upload", return_value=mock_upload_response):
+        create_res = await client.post(
+            "/api/v1/products", data=form_data, files=files, headers=auth_headers
+        )
+        assert create_res.status_code == 201
+        data = create_res.json()
+        assert data["total"] == 1
+        created_product = data["products"][0]
+        assert created_product["name"] == "Test Laptop"
+        assert created_product["image"] == "https://res.cloudinary.com/demo/image/upload/laptop.png"
+        assert created_product["image_public_id"] == "products/laptop_123"
 
     list_res = await client.get("/api/v1/products", headers=auth_headers)
     assert list_res.status_code == 200
@@ -34,7 +52,7 @@ async def test_create_and_list_products(client: AsyncClient, auth_headers: dict[
 
 
 @pytest.mark.asyncio
-async def test_delete_product_success(
+async def test_delete_product_success_triggers_cloudinary_deletion(
     client: AsyncClient, auth_headers: dict[str, str], db_session: AsyncSession
 ) -> None:
     product = await product_service.create_product(
@@ -43,12 +61,15 @@ async def test_delete_product_success(
         description="Desc",
         price=Decimal("10.00"),
         stock=5,
-        image=None,
+        image="https://res.cloudinary.com/demo/image/upload/to_delete.png",
+        image_public_id="products/to_delete_123",
     )
     await db_session.commit()
 
-    delete_res = await client.delete(f"/api/v1/products/{product.id}", headers=auth_headers)
-    assert delete_res.status_code == 204
+    with patch("cloudinary.uploader.destroy", return_value={"result": "ok"}) as mock_destroy:
+        delete_res = await client.delete(f"/api/v1/products/{product.id}", headers=auth_headers)
+        assert delete_res.status_code == 204
+        mock_destroy.assert_called_once_with("products/to_delete_123", invalidate=True)
 
     found = await product_service.get_product_by_id(db_session, product.id)
     assert found is None

@@ -25,6 +25,8 @@ class Product(TimestampMixin, Base):
     )
     stock: Mapped[int] = mapped_column(nullable=False, default=0, server_default="0")
     image: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
+    image_public_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+
 
     order_items: Mapped[list["OrderItem"]] = relationship(
         "OrderItem",
