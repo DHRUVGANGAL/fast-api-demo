@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import logging
 from typing import Any, Optional
+from urllib.parse import urlparse
 
 import cloudinary
-import cloudinary.uploader
 import cloudinary.api
+import cloudinary.uploader
 
 from app.config.settings import settings
 from app.core.exceptions import AppException
@@ -14,20 +15,23 @@ logger = logging.getLogger(__name__)
 
 
 def init_cloudinary() -> None:
-    if settings.CLOUDINARY_URL:
-        cloudinary.config(cloudinary_url=settings.CLOUDINARY_URL)
-        logger.info("Cloudinary configured using CLOUDINARY_URL.")
-    elif settings.CLOUDINARY_CLOUD_NAME and settings.CLOUDINARY_API_KEY:
+
+    cloud_name = settings.CLOUDINARY_CLOUD_NAME.strip() if settings.CLOUDINARY_CLOUD_NAME else ""
+    api_key = settings.CLOUDINARY_API_KEY.strip() if settings.CLOUDINARY_API_KEY else ""
+    api_secret = settings.CLOUDINARY_API_SECRET.strip() if settings.CLOUDINARY_API_SECRET else ""
+
+
+    if cloud_name and api_key and api_secret:
         cloudinary.config(
-            cloud_name=settings.CLOUDINARY_CLOUD_NAME,
-            api_key=settings.CLOUDINARY_API_KEY,
-            api_secret=settings.CLOUDINARY_API_SECRET,
+            cloud_name=cloud_name,
+            api_key=api_key,
+            api_secret=api_secret,
             secure=True,
         )
-        logger.info("Cloudinary configured for cloud '%s'.", settings.CLOUDINARY_CLOUD_NAME)
+        logger.info("Cloudinary configured successfully for cloud_name='%s'.", cloud_name)
     else:
         logger.warning(
-            "Cloudinary credentials are not configured in settings. Uploads will require valid credentials."
+            "Cloudinary credentials are not fully configured in settings. Uploads will require valid credentials."
         )
 
 
